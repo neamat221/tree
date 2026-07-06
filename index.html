@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Grow a Tree 🌳</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    background: linear-gradient(to bottom, #a8d8ff 0%, #d7f0e8 60%, #eaf6e9 100%);
+    font-family: "Segoe UI", Arial, sans-serif;
+    overflow:hidden;
+  }
+
+  h1 {
+    color:#2f4f2f;
+    margin-bottom:10px;
+    text-shadow:1px 1px 2px rgba(255,255,255,0.6);
+  }
+
+  .scene {
+    position:relative;
+    width:500px;
+    height:480px;
+  }
+
+  /* Ground */
+  .ground {
+    position:absolute;
+    bottom:0;
+    left:0;
+    width:100%;
+    height:60px;
+    background: linear-gradient(#6b4226, #4a2e18);
+    border-radius: 0 0 10px 10px;
+  }
+
+  /* Pot */
+  .pot {
+    position:absolute;
+    bottom:40px;
+    left:50%;
+    transform:translateX(-50%);
+    width:120px;
+    height:90px;
+    background: linear-gradient(#c97b3d, #a55b25);
+    clip-path: polygon(10% 0, 90% 0, 100% 100%, 0% 100%);
+    border-radius: 6px;
+    box-shadow: inset 0 -10px 15px rgba(0,0,0,0.25);
+    z-index:5;
+  }
+  .pot::before {
+    content:"";
+    position:absolute;
+    top:-10px;
+    left:-10px;
+    width:calc(100% + 20px);
+    height:16px;
+    background:#8a4a1f;
+    border-radius:8px;
+  }
+
+  /* Trunk grows via height transition */
+  .trunk {
+    position:absolute;
+    bottom:110px;
+    left:50%;
+    transform:translateX(-50%);
+    width:16px;
+    height:0px;
+    background: linear-gradient(#8a5a35, #5e3b1f);
+    border-radius: 6px 6px 0 0;
+    transition: height 2.5s cubic-bezier(.4,1.4,.6,1);
+    z-index:4;
+  }
+
+  .branch {
+    position:absolute;
+    width:0px;
+    height:8px;
+    background: linear-gradient(#8a5a35, #5e3b1f);
+    border-radius:6px;
+    transform-origin: left center;
+    transition: width 1.2s ease-out;
+    z-index:3;
+  }
+
+  .leaf {
+    position:absolute;
+    width:0;
+    height:0;
+    background: radial-gradient(circle at 30% 30%, #8fd97a, #3f9e3f);
+    border-radius: 50% 0 50% 50%;
+    opacity:0;
+    transform: scale(0) rotate(0deg);
+    transition: transform 0.8s ease-out, opacity 0.8s ease-out;
+    z-index:2;
+  }
+
+  .leaf.show {
+    opacity:1;
+    transform: scale(1) rotate(var(--rot));
+  }
+
+  @keyframes sway {
+    0%,100% { transform: rotate(var(--rot)) translateY(0); }
+    50% { transform: rotate(calc(var(--rot) + 4deg)) translateY(-3px); }
+  }
+  .leaf.sway {
+    animation: sway 3s ease-in-out infinite;
+  }
+
+  .controls {
+    margin-top:20px;
+    display:flex;
+    gap:12px;
+  }
+
+  button {
+    padding:10px 22px;
+    font-size:15px;
+    border:none;
+    border-radius:8px;
+    cursor:pointer;
+    background:#3f9e3f;
+    color:white;
+    box-shadow:0 3px 6px rgba(0,0,0,0.2);
+    transition: transform 0.15s ease, background 0.2s ease;
+  }
+  button:hover { background:#347f34; transform: translateY(-2px); }
+  button:active { transform: translateY(0px); }
+
+  button.reset { background:#b5651d; }
+  button.reset:hover { background:#8f4f16; }
+
+  .hint {
+    margin-top:8px;
+    color:#3a5a3a;
+    font-size:13px;
+    opacity:0.8;
+  }
+
+  /* Falling petals/leaves decoration */
+  .petal {
+    position:absolute;
+    top:-10px;
+    width:8px;
+    height:8px;
+    background:#ffd7e8;
+    border-radius:50% 0 50% 50%;
+    opacity:0.8;
+    animation: fall linear forwards;
+    z-index:6;
+  }
+  @keyframes fall {
+    to { transform: translateY(520px) rotate(360deg); opacity:0; }
+  }
+</style>
+</head>
+<body>
+
+  <h1>🌱 Grow Your Own Tree</h1>
+
+  <div class="scene" id="scene">
+    <div class="ground"></div>
+    <div class="pot"></div>
+    <div class="trunk" id="trunk"></div>
+    <!-- branches and leaves are injected by JS -->
+  </div>
+
+  <div class="controls">
+    <button id="growBtn">Water & Grow 💧</button>
+    <button id="resetBtn" class="reset">Plant New Seed 🌰</button>
+  </div>
+  <p class="hint">Click "Water & Grow" a few times to watch it grow!</p>
+
+<script>
+  const scene = document.getElementById('scene');
+  const trunk = document.getElementById('trunk');
+  const growBtn = document.getElementById('growBtn');
+  const resetBtn = document.getElementById('resetBtn');
+
+  let stage = 0; // how many times we've watered
+  const maxStage = 5;
+
+  // Branch/leaf blueprint: [bottom offset, left offset(px from center), angle deg, length px]
+  const branchPlan = [
+    { bottom: 90,  left: -8,  angle: -35, length: 70 },
+    { bottom: 120, left: 6,   angle: 30,  length: 65 },
+    { bottom: 150, left: -10, angle: -20, length: 60 },
+    { bottom: 175, left: 8,   angle: 25,  length: 55 },
+    { bottom: 200, left: 0,   angle: -5,  length: 45 },
+  ];
+
+  function growTrunk() {
+    const newHeight = Math.min(stage, maxStage) * 44;
+    trunk.style.height = newHeight + 'px';
+  }
+
+  function addBranch(index) {
+    const plan = branchPlan[index];
+    if (!plan) return;
+    if (document.getElementById('branch-' + index)) return; // already added
+
+    const branch = document.createElement('div');
+    branch.className = 'branch';
+    branch.id = 'branch-' + index;
+    branch.style.bottom = plan.bottom + 'px';
+    branch.style.left = `calc(50% + ${plan.left}px)`;
+    branch.style.transform = `rotate(${plan.angle}deg)`;
+    scene.appendChild(branch);
+
+    // trigger width transition
+    requestAnimationFrame(() => {
+      branch.style.width = plan.length + 'px';
+    });
+
+    // add a cluster of leaves at the end of the branch after it grows
+    setTimeout(() => addLeafCluster(plan, index), 900);
+  }
+
+  function addLeafCluster(plan, index) {
+    const rad = plan.angle * Math.PI / 180;
+    const endX = Math.cos(rad) * plan.length;
+    const endY = -Math.sin(rad) * plan.length; // css bottom coords, so invert
+
+    for (let i = 0; i < 4; i++) {
+      const leaf = document.createElement('div');
+      leaf.className = 'leaf';
+      const size = 18 + Math.random() * 10;
+      const rot = (Math.random() * 60 - 30);
+      leaf.style.setProperty('--rot', rot + 'deg');
+      leaf.style.width = size + 'px';
+      leaf.style.height = size + 'px';
+      leaf.style.bottom = (plan.bottom + endY - 10 + Math.random() * 20) + 'px';
+      leaf.style.left = `calc(50% + ${plan.left + endX - 10 + Math.random() * 20}px)`;
+      scene.appendChild(leaf);
+
+      setTimeout(() => {
+        leaf.classList.add('show');
+        setTimeout(() => leaf.classList.add('sway'), 800);
+      }, i * 120);
+    }
+  }
+
+  function spawnPetal() {
+    const petal = document.createElement('div');
+    petal.className = 'petal';
+    petal.style.left = (150 + Math.random() * 200) + 'px';
+    petal.style.animationDuration = (3 + Math.random() * 2) + 's';
+    scene.appendChild(petal);
+    setTimeout(() => petal.remove(), 5000);
+  }
+
+  growBtn.addEventListener('click', () => {
+    if (stage >= maxStage) {
+      growBtn.textContent = "Fully Grown 🌳";
+      growBtn.disabled = true;
+      return;
+    }
+    stage++;
+    growTrunk();
+    setTimeout(() => addBranch(stage - 1), 600);
+
+    if (stage === maxStage) {
+      setTimeout(() => {
+        growBtn.textContent = "Fully Grown 🌳";
+        growBtn.disabled = true;
+        let count = 0;
+        const petalInterval = setInterval(() => {
+          spawnPetal();
+          count++;
+          if (count > 15) clearInterval(petalInterval);
+        }, 300);
+      }, 1500);
+    }
+  });
+
+  resetBtn.addEventListener('click', () => {
+    stage = 0;
+    trunk.style.height = '0px';
+    document.querySelectorAll('.branch, .leaf, .petal').forEach(el => el.remove());
+    growBtn.disabled = false;
+    growBtn.textContent = "Water & Grow 💧";
+  });
+</script>
+
+</body>
+</html>
